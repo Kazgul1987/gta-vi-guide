@@ -1,5 +1,19 @@
 /* Increment CACHE on each release. Cache only the app shell, never Google or MapGenie requests. */
-const CACHE='leonida-guide-v4.7.0', ASSETS=['./','./index.html','./cloud.js','./cloud-merge.js','./cloud-config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(a=>new Request(a,{cache:'reload'}))))));
+const CACHE='leonida-guide-v4.7.1', ASSETS=['./','./index.html','./cloud.js','./cloud-merge.js','./cloud-config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const cache=await caches.open(CACHE);
+ try{
+  const bundle=await Promise.all(ASSETS.map(async a=>{const response=await fetch(new Request(a,{cache:'reload'}));if(!response.ok)throw Error('Missing app asset '+a);return [a,response];}));
+  for(const [a,response] of bundle){
+   if(a==='./'||a==='./index.html'){const body=await response.clone().text();if(!body.includes('VI Completion Guide v4.7.1 ·'))throw Error('HTML deployment incomplete');}
+   if(a==='./cloud.js'){const body=await response.clone().text();if(!body.includes('async function checkAppUpdate()'))throw Error('Cloud deployment incomplete');}
+   if(a==='./cloud-merge.js'){const body=await response.clone().text();if(!body.includes("'positions'"))throw Error('Coordinate merge deployment incomplete');}
+  }
+  await Promise.all(bundle.map(([a,response])=>cache.put(a,response)));
+ }catch(err){await caches.delete(CACHE);throw err;}
+ // Activate this repair immediately after the complete bundle has been verified.
+ await self.skipWaiting();
+})()));
+self.addEventListener('message',e=>{if(e.data?.type==='LEONIDA_SKIP_WAITING')e.waitUntil(self.skipWaiting());});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('leonida-guide-v')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url),scope=new URL(self.registration.scope);if(e.request.method!=='GET'||u.origin!==scope.origin||!u.pathname.startsWith(scope.pathname))return;const rel='./'+u.pathname.slice(scope.pathname.length);if(!ASSETS.includes(rel)&&e.request.mode!=='navigate')return;e.respondWith((async()=>{const c=await caches.open(CACHE);const cached=await c.match(e.request,{ignoreSearch:true});if(cached)return cached;if(e.request.mode==='navigate'){const shell=await c.match('./index.html');if(shell)return shell;}return fetch(e.request);})());});
