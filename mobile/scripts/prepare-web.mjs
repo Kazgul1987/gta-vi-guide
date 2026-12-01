@@ -1,0 +1,13 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+import {transformHtml,transformCloud} from './transform.mjs';
+const root=fileURLToPath(new URL('../',import.meta.url)),source=path.resolve(root,'..'),out=path.join(root,'www');
+await fs.mkdir(out,{recursive:true});
+for(const f of ['cloud-config.js','cloud-merge.js','icon-192.png','icon-512.png'])await fs.copyFile(path.join(source,f),path.join(out,f));
+await fs.writeFile(path.join(out,'index.html'),transformHtml(await fs.readFile(path.join(source,'index.html'),'utf8')));
+await fs.writeFile(path.join(out,'cloud.js'),transformCloud(await fs.readFile(path.join(source,'cloud.js'),'utf8')));
+await fs.copyFile(path.join(root,'src/mobile.css'),path.join(out,'mobile.css'));
+await build({entryPoints:[path.join(root,'src/runtime.js')],outfile:path.join(out,'mobile-runtime.js'),bundle:true,format:'iife',platform:'browser',target:'es2020',minify:false});
+console.log('Guide bundled offline for Android and iOS.');
