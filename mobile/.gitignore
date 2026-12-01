@@ -1,0 +1,9 @@
+node_modules/
+www/
+android/
+ios/
+*.jks
+*.keystore
+*.apk
+*.aab
+*.ipa
