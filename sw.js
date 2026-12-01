@@ -1,11 +1,11 @@
 /* Increment CACHE on each release. Cache only the app shell, never Google or MapGenie requests. */
-const CACHE='leonida-guide-v4.7.5', ASSETS=['./','./index.html','./cloud.js','./cloud-merge.js','./cloud-config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='leonida-guide-v4.7.6', ASSETS=['./','./index.html','./cloud.js','./cloud-merge.js','./cloud-config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
  try{
   const bundle=await Promise.all(ASSETS.map(async a=>{const response=await fetch(new Request(a,{cache:'reload'}));if(!response.ok)throw Error('Missing app asset '+a);return [a,response];}));
   for(const [a,response] of bundle){
-   if(a==='./'||a==='./index.html'){const body=await response.clone().text();if(!body.includes('VI Completion Guide v4.7.5 ·'))throw Error('HTML deployment incomplete');}
+   if(a==='./'||a==='./index.html'){const body=await response.clone().text();if(!body.includes('VI Completion Guide v4.7.6 ·'))throw Error('HTML deployment incomplete');}
    if(a==='./cloud.js'){const body=await response.clone().text();if(!body.includes('async function checkAppUpdate()'))throw Error('Cloud deployment incomplete');}
    if(a==='./cloud-merge.js'){const body=await response.clone().text();if(!body.includes("'positions'"))throw Error('Coordinate merge deployment incomplete');}
   }
