@@ -19,6 +19,14 @@ async function readFile(f){if(Number(f.size)>15000000)throw Error('Cloud-Datei z
 async function writeFile(f,rs){let payload=JSON.stringify({format:'leonida-cloud-v4',device,records:rs});if(f){await api(upload+'/'+encodeURIComponent(f.id)+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json; charset=UTF-8'},body:payload});return;}let boundary='leonida_'+id(),body='--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:PREF+device+'.json',parents:['appDataFolder'],mimeType:'application/json'})+'\r\n--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+payload+'\r\n--'+boundary+'--';await api(upload+'?uploadType=multipart',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body});}
 function absorb(rs,persist=true){records=M.merge(records,rs);clock=Math.max(clock,...Object.values(records).map(r=>r.t));const next=normalize(M.apply(records,empty));if(JSON.stringify(M.flatten(next))!==JSON.stringify(M.flatten(S))){S=next;ch=S.chapter;baseline=M.flatten(S);reconcileMG();save();render();}else{baseline=M.flatten(S);if(reconcileMG().changed){save();render();}}if(persist)journal();}
 let updateBusy=false;
+async function publishedVersion474(){
+ const url=new URL('./sw.js',location.href);url.searchParams.set('diagnostic',String(Date.now()));
+ const res=await fetch(url,{cache:'no-store'});if(!res.ok)throw Error('Veröffentlichter Service Worker nicht erreichbar (HTTP '+res.status+').');
+ const text=await res.text(),m=text.match(/const CACHE=['"]leonida-guide-v([\d.]+)['"]/);
+ if(!m)throw Error('Der Server liefert keine erkennbare Worker-Version.');
+ return m[1];
+}
+function workerVersion474(worker){if(!worker)return Promise.resolve(null);return new Promise(resolve=>{const channel=new MessageChannel();const timer=setTimeout(()=>{channel.port1.close();resolve(null);},1500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.version||null);};try{worker.postMessage({type:'LEONIDA_VERSION'},[channel.port2]);}catch{clearTimeout(timer);channel.port1.close();resolve(null);}});}
 async function checkAppUpdate(){
  if(updateBusy)return;
  updateBusy=true;
@@ -28,27 +36,34 @@ async function checkAppUpdate(){
   if(busy||mgBusy||mgCatBusy)throw Error('Bitte den laufenden Abgleich erst abschließen.');
   const r=await navigator.serviceWorker.getRegistration();
   if(!r)throw Error('Offline-Worker noch nicht installiert. Seite erneut laden.');
-  status='App-Update wird geprüft …';paint();
-  const old=navigator.serviceWorker.controller;
+  const published=await publishedVersion474(),page=D.version;
+  status='App '+page+' · Server '+published+' · Update wird geprüft …';paint();
   await r.update();
   let worker=r.installing||r.waiting;
   if(worker&&worker.state==='installing'){
    status='Neue App-Dateien werden installiert …';paint();
    await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>{worker.removeEventListener('statechange',changed);reject(Error('Installation noch nicht abgeschlossen. Update erneut prüfen.'));},45000);
-    function changed(){if(['installed','activating','activated','redundant'].includes(worker.state)){clearTimeout(timer);worker.removeEventListener('statechange',changed);if(worker.state==='redundant')reject(Error('Neue App-Dateien noch nicht vollständig verfügbar. Bisherige Version bleibt aktiv.'));else resolve();}}
+    function changed(){if(['installed','activating','activated','redundant'].includes(worker.state)){clearTimeout(timer);worker.removeEventListener('statechange',changed);if(worker.state==='redundant')reject(Error('Neue App-Dateien nicht vollständig verfügbar. Bisherige Version bleibt aktiv.'));else resolve();}}
     worker.addEventListener('statechange',changed);changed();
    });
   }
-  if(r.waiting){status='Neue Version bereit. App neu laden, sobald sie aktiviert ist.';paint();r.waiting.postMessage({type:'LEONIDA_SKIP_WAITING'});}
-  if(worker||navigator.serviceWorker.controller!==old||r.active?.state==='activating'){
-   const activated=()=>{const active=r.active;return !!active&&active.state==='activated'&&navigator.serviceWorker.controller===active;};
-   if(!activated())await new Promise((resolve,reject)=>{const start=Date.now();const t=setInterval(()=>{if(activated()){clearInterval(t);resolve();}else if(Date.now()-start>20000){clearInterval(t);reject(Error('Update bereit, aber noch nicht aktiviert. Alle App-Fenster schließen und erneut öffnen.'));}},200);});
-   status='Update aktiviert. App wird neu geladen.';paint();
+  if(r.waiting)r.waiting.postMessage({type:'LEONIDA_SKIP_WAITING'});
+  if(worker||r.waiting||r.active?.state==='activating'){
+   const activated=()=>!!r.active&&r.active.state==='activated'&&navigator.serviceWorker.controller===r.active&&!r.waiting&&!r.installing;
+   if(!activated())await new Promise((resolve,reject)=>{const start=Date.now();const t=setInterval(()=>{if(activated()){clearInterval(t);resolve();}else if(Date.now()-start>20000){clearInterval(t);reject(Error('Update noch nicht aktiviert. Alle App-Fenster schließen und erneut öffnen.'));}},200);});
+  }
+  const activeVersion=await workerVersion474(navigator.serviceWorker.controller);
+  if(activeVersion===published&&activeVersion!==page){
+   status='Update '+activeVersion+' aktiviert. App wird neu geladen.';paint();
    if(busy||mgBusy||mgCatBusy){status='Update aktiviert. Nach dem laufenden Abgleich die App neu laden.';return;}
    location.reload();
+  }else if(activeVersion===published&&page===published){
+   status='App ist aktuell: '+page+' (Server und Worker stimmen überein).';
+  }else if(page!==published){
+   status='App '+page+' · Server '+published+' · aktiver Worker '+(activeVersion||'unbekannt')+'. Neue Version noch nicht aktiviert. Browser-Update erneut versuchen.';
   }else{
-   status='Kein neuer App-Worker gefunden. Falls GitHub Pages die neue Version bereits ausliefert, Seite neu laden.';
+   status='App '+page+' · Server '+published+' · Worker '+(activeVersion||'unbekannt')+'. Bei Bedarf alle App-Fenster schließen und erneut öffnen.';
   }
  }catch(e){status='App-Update: '+e.message;}finally{updateBusy=false;paint();}
 }
