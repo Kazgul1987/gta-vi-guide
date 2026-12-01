@@ -24,10 +24,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Configure Android SDK tools
-        uses: android-actions/setup-android@v3
-      - name: Install Android SDK 36
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Configure Android SDK 36 (runner SDK)
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$MANAGER"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          if [[ -f "$SDK/platforms/android-36/android.jar" && -x "$SDK/build-tools/36.0.0/aapt2" ]]; then
+            echo 'Android SDK 36 and build tools already installed'
+          else
+            set +o pipefail
+            yes | "$MANAGER" --sdk_root="$SDK" --licenses >/dev/null
+            set -o pipefail
+            "$MANAGER" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0"
+          fi
+          test -f "$SDK/platforms/android-36/android.jar"
       - name: Install Capacitor dependencies
         run: npm install --no-audit --no-fund
       - name: Test shared guide
