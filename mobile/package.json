@@ -1,0 +1,28 @@
+{
+  "name": "leonida-mobile",
+  "version": "4.11.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepareweb": "node scripts/prepare-web.mjs",
+    "android": "npm run prepareweb && node scripts/platform.mjs android",
+    "ios": "npm run prepareweb && node scripts/platform.mjs ios",
+    "test": "node --test tests/*.test.mjs",
+    "apk": "npm run android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.0.0",
+    "@capacitor/android": "8.0.0",
+    "@capacitor/ios": "8.0.0",
+    "@capacitor/browser": "8.0.0",
+    "@capacitor/filesystem": "8.0.0",
+    "@capacitor/share": "8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.0.0",
+    "esbuild": "0.25.12"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
